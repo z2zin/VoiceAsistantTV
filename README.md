@@ -48,6 +48,7 @@ Press the assistant / microphone key and say:
 It also:
 
 - types what you say into the focused text field
+- shows results from other apps' **TV search providers** too (streaming and music apps that publish to Android TV's search), with no root; see [docs/TV-SEARCH.md](docs/TV-SEARCH.md)
 - corrects mis-heard song, artist and film names with a language model (optional, not always right)
 - lets you choose the speech service: Groq, Deepgram, OpenAI, your own server, or — on Jio set-top boxes — the box's own **JioVoice** (no key needed, uses the Jio remote's microphone; see [docs/JIO.md](docs/JIO.md))
 - stays small: about 290 KB, no third-party libraries, no ads, no tracking, and the microphone is only open while you speak
@@ -188,7 +189,7 @@ It uses `POST {address}/audio/transcriptions` (OpenAI compatible) or Deepgram's 
 
 - **Audio**: your speech is sent to the API provider you choose (default Groq) and nowhere else; the app doesn't store it. The microphone is only used while the listening screen is open. Check the provider's data-use terms for free tiers. If you pause for about half a second the clip is sent right away (see Performance); if you keep talking, that early answer is discarded and the whole phrase is sent again, so a long phrase with pauses can cost one extra request.
 - **Smart correction** (on by default, needs a Groq key): the recognized text of a search or music command also goes to Groq, even if another provider made the transcription. Commands handled on the TV are not sent. Turn it off in Settings › Speech to text.
-- **Recognized text**: searched words go to YouTube (keyless web search), Cinemeta / TMDB (movies/series) and — for weather questions — Open-Meteo (the city name only).
+- **Recognized text**: searched words go to YouTube (keyless web search), Cinemeta / TMDB (movies/series), the TV search providers you ticked (apps on the TV) and — for weather questions — Open-Meteo (the city name only).
 - **Spotify song lookup** (only if you entered keys): the recognized song words go to Spotify's search (`api.spotify.com`, with your own app's token from `accounts.spotify.com`), or — with a MusicLink key — to Apple's iTunes Search (the words only) and then MusicLink (an Apple Music song link plus your key). Nothing else is sent.
 - **Voice commands for music, volume, the timer and opening apps** are handled on the TV: nothing besides the transcription request leaves the device for them. The list of installed apps is read locally (it is only used to match what you said) and is never sent anywhere.
 - **Connection warm-up**: when listening starts, the app sends empty `HEAD` requests to the speech server, Groq (for smart correction) and the search servers (YouTube, TMDB) so results arrive faster. If Spotify is your music app and a song-lookup key is set, the same is done for the lookup servers (Apple's iTunes Search + MusicLink, or the Spotify Web API). They contain no speech or personal data; the servers only see that a connection was made (your IP address).
@@ -220,6 +221,7 @@ app/src/main/java/com/voiceasistanttv/stt/
   Transcriber.kt          microphone + silence detection + upload
   SpeechInput.kt          speech backend interface; picks Transcriber or JioTranscriber
   JioTranscriber.kt       JioVoice backend: Jio set-top box recognizer (remote microphone over BLE), no key
+  TvSearch.kt             TV search providers: discovery (searchable metadata), probing, queries, opening results
   SttClient.kt            speech clients: OpenAI-compatible (multipart) and Deepgram (raw WAV)
   AssistService.kt        assistant key (VoiceInteractionService)
   AppLauncher.kt          find and open SmartTube / Nuvio

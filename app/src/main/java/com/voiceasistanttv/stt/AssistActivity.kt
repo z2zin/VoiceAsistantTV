@@ -595,6 +595,9 @@ class AssistActivity : Activity(), Transcriber.Listener {
 
     private var ytSection: Section? = null
     private var nuvSection: Section? = null
+
+    /** Rows of the enabled TV search providers ([TvSearch]), by package name. */
+    private val tvSections = LinkedHashMap<String, Section>()
     private var pendingSections = 0
 
     private fun addHeader(parent: LinearLayout, headerText: String): TextView {
@@ -681,6 +684,18 @@ class AssistActivity : Activity(), Transcriber.Listener {
             nuvSection = sec
             pendingSections++
         }
+        tvSections.clear()
+        for (pkg in Config.tvProviders.sorted()) {
+            val label = try {
+                packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+            } catch (_: Exception) {
+                continue // not installed (any more)
+            }
+            val sec = makeSection(sections, label)
+            setNote(sec, Lang.s(R.string.searching))
+            tvSections[pkg] = sec
+            pendingSections++
+        }
 
         val footer = LinearLayout(this)
         footer.orientation = LinearLayout.HORIZONTAL
@@ -706,6 +721,20 @@ class AssistActivity : Activity(), Transcriber.Listener {
             Thread {
                 val out = MediaSearch.search(text, key)
                 runOnUiThread { if (!isFinishing && !isDestroyed) fillNuvio(out) }
+            }.start()
+        }
+        if (tvSections.isNotEmpty()) {
+            val wanted = tvSections.keys.toSet()
+            Thread {
+                val providers = TvSearch.discover(this).filter { it.pkg in wanted }
+                runOnUiThread {
+                    // Enabled, but no longer a search provider (updated / disabled app).
+                    if (!isFinishing && !isDestroyed) for (pkg in wanted - providers.map { it.pkg }.toSet()) fillTvMissing(pkg)
+                }
+                for (p in providers) Thread {
+                    val out = TvSearch.search(this, p, text)
+                    runOnUiThread { if (!isFinishing && !isDestroyed) fillTv(p, text, out) }
+                }.start()
             }.start()
         }
         // If one list is very slow, still focus somewhere
@@ -834,6 +863,52 @@ class AssistActivity : Activity(), Transcriber.Listener {
         sectionDone()
     }
 
+    private fun fillTv(p: TvSearch.Provider, text: String, out: TvSearch.Outcome) {
+        val sec = tvSections[p.pkg] ?: return
+        val k = cardScale()
+        sec.row.removeAllViews()
+        when {
+            out.access == TvSearch.Access.OPEN && out.items.isNotEmpty() ->
+                for (item in out.items) addCard(sec, ResultCards.providerCard(this, item, k) { openTvItem(p, item) })
+            out.access == TvSearch.Access.OPEN -> {
+                setNote(sec, Lang.s(R.string.note_no_media))
+                addCard(sec, ResultCards.openInAppCard(this, p.label, k) { openTvSearch(p, text) })
+            }
+            // Locked (system permission), no provider or an error: the app's own search screen still works.
+            else -> addCard(sec, ResultCards.openInAppCard(this, p.label, k) { openTvSearch(p, text) })
+        }
+        sectionDone()
+    }
+
+    private fun fillTvMissing(pkg: String) {
+        val sec = tvSections[pkg] ?: return
+        sec.row.removeAllViews()
+        setNote(sec, Lang.s(R.string.tvs_gone))
+        sectionDone()
+    }
+
+    private fun openTvItem(p: TvSearch.Provider, item: TvSearch.Item) {
+        if (TvSearch.open(this, item)) {
+            handedOver = true
+            finishAssist()
+        } else {
+            showStatusAgain()
+            setStatus(MicView.Mode.ERROR, Lang.s(R.string.tvs_open_failed, p.label), "")
+            handler.postDelayed({ finishAssist() }, 3500L)
+        }
+    }
+
+    private fun openTvSearch(p: TvSearch.Provider, text: String) {
+        if (TvSearch.openSearch(this, p, text)) {
+            handedOver = true
+            finishAssist()
+        } else {
+            showStatusAgain()
+            setStatus(MicView.Mode.ERROR, Lang.s(R.string.tvs_open_failed, p.label), "")
+            handler.postDelayed({ finishAssist() }, 3500L)
+        }
+    }
+
     private fun sectionDone() {
         pendingSections--
         if (pendingSections <= 0 && !autoFocused) focusPreferred()
@@ -851,7 +926,8 @@ class AssistActivity : Activity(), Transcriber.Listener {
     /** Focus the first result of the last used list, else the other list, else the bottom buttons. */
     private fun focusPreferred() {
         autoFocused = true
-        val order = if (Config.lastTarget == Config.TARGET_NUVIO) listOf(nuvSection, ytSection) else listOf(ytSection, nuvSection)
+        val order = (if (Config.lastTarget == Config.TARGET_NUVIO) listOf(nuvSection, ytSection) else listOf(ytSection, nuvSection)) +
+            tvSections.values
         for (sec in order) {
             firstCard(sec)?.let {
                 it.requestFocus()

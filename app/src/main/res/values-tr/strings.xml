@@ -411,4 +411,17 @@
     <string name="err_jio_refused">JioVoice isteği reddetti (kod %1$d). Sürümü 2.4.x mi, Jio hesabı açık mı?</string>
     <string name="err_jio_error">JioVoice yazıya dökemedi (kod %1$d)</string>
     <string name="err_jio_timeout">JioVoice zamanında yanıt vermedi</string>
+    <string name="row_tv_providers">TV arama sağlayıcıları</string>
+    <string name="help_tv_providers">Android TV aramasına sonuç veren uygulamalar (örneğin bir yayın uygulaması). Seçtiğiniz her biri SmartTube ve Nuvio sonuçlarının yanında kendi satırını alır.</string>
+    <string name="dlg_tv_providers">Bu uygulamaların sonuçlarını göster</string>
+    <string name="tvs_discovering">Arama yapan uygulamalar aranıyor ve her biri deneniyor…</string>
+    <string name="tvs_none_found">Yüklü hiçbir uygulama arama sonucu vermiyor.</string>
+    <string name="tvs_count">%1$d uygulama</string>
+    <string name="tvs_open">sonuçlar kart olarak</string>
+    <string name="tvs_locked">kendi aramasını açar (sonuçlar sistem izni ister)</string>
+    <string name="tvs_no_provider">kendi aramasını açar</string>
+    <string name="tvs_failed">kendi aramasını açar (yanıt yok)</string>
+    <string name="tvs_search_in">%1$s içinde ara</string>
+    <string name="tvs_gone">Bu uygulama artık arama sunmuyor.</string>
+    <string name="tvs_open_failed">%1$s açılamadı</string>
 </resources>

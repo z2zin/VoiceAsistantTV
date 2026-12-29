@@ -342,6 +342,7 @@ class MainActivity : Activity() {
         Row(Lang.s(R.string.row_target), targetShort(Config.searchTarget), targetLabel(Config.searchTarget)) { pickTarget() },
         packageRow(R.string.row_smarttube_pkg, Config.smartTubePkg, AppLauncher.SMARTTUBE_CHOICES, AppLauncher.smartTubePackage(this)) { pickSmartTube() },
         packageRow(R.string.row_nuvio_pkg, Config.nuvioPkg, AppLauncher.NUVIO_CHOICES, AppLauncher.nuvioPackage(this)) { pickNuvio() },
+        Row(Lang.s(R.string.row_tv_providers), tvProvidersShort(), Lang.s(R.string.help_tv_providers)) { pickTvProviders() },
         keyRow(R.string.row_tmdb, R.string.dlg_tmdb, R.string.help_tmdb, Config.tmdbKey) { Config.tmdbKey = it },
         keyRow(R.string.row_yt_key, R.string.dlg_yt_key, R.string.help_yt, Config.youtubeKey) { Config.youtubeKey = it }
     )
@@ -542,6 +543,50 @@ class MainActivity : Activity() {
             if (MusicApps.isInstalled(this, app)) R.string.pkg_chosen_installed else R.string.pkg_chosen_missing,
             name, pkg
         )
+    }
+
+    private fun tvProvidersShort(): String {
+        val n = Config.tvProviders.size
+        return if (n == 0) Lang.s(R.string.off) else Lang.s(R.string.tvs_count, n)
+    }
+
+    /**
+     * Finds the installed apps that publish search results to Android TV's search, tries each one once (can this app read
+     * its results, or only open its search screen?) and lets the user pick the ones shown with the search results.
+     */
+    private fun pickTvProviders() {
+        val wait = Panels.busy(this, Lang.s(R.string.row_tv_providers), Lang.s(R.string.tvs_discovering))
+        Thread {
+            // Results as cards first, then the ones that only open their own search; alphabetical within each.
+            // All apps are tried at the same time: a slow one (up to the 6 s limit) does not hold up the others.
+            val all = TvSearch.discover(this)
+            val results = arrayOfNulls<TvSearch.Access>(all.size)
+            all.indices.map { i -> Thread { results[i] = TvSearch.probe(this, all[i]).access }.apply { start() } }
+                .forEach { it.join() }
+            val probed = all.indices.map { all[it] to (results[it] ?: TvSearch.Access.FAILED) }
+                .sortedBy { it.second.ordinal }
+            val found = probed.map { it.first }
+            val access = probed.map { it.second }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                wait.dismiss()
+                if (found.isEmpty()) {
+                    message(Lang.s(R.string.row_tv_providers), Lang.s(R.string.tvs_none_found))
+                    return@runOnUiThread
+                }
+                val on = Config.tvProviders
+                val labels = found.mapIndexed { i, p -> p.label + "  —  " + TvSearch.accessLabel(access[i]) }
+                val checked = BooleanArray(found.size) { found[it].pkg in on }
+                Panels.checkList(this, Lang.s(R.string.dlg_tv_providers), labels, checked) { state ->
+                    // Keep the choice for apps that are not installed right now.
+                    val listed = found.map { it.pkg }.toSet()
+                    val next = HashSet<String>(Config.tvProviders.filter { it !in listed })
+                    for (i in found.indices) if (state[i]) next.add(found[i].pkg)
+                    Config.tvProviders = next
+                    render()
+                }
+            }
+        }.start()
     }
 
     /** Check list of the installed apps: the checked ones can be opened by voice ("Netflix ac", "open Prime Video"). */

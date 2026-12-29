@@ -411,4 +411,17 @@
     <string name="err_jio_refused">JioVoice refused the request (code %1$d). Is it version 2.4.x, and is the Jio account signed in?</string>
     <string name="err_jio_error">JioVoice could not transcribe (code %1$d)</string>
     <string name="err_jio_timeout">JioVoice did not answer in time</string>
+    <string name="row_tv_providers">TV search providers</string>
+    <string name="help_tv_providers">Apps that publish search results to Android TV\'s search (for example a streaming app). Each one you pick gets its own row next to the SmartTube and Nuvio results.</string>
+    <string name="dlg_tv_providers">Show results from these apps</string>
+    <string name="tvs_discovering">Looking for apps with search and trying each one…</string>
+    <string name="tvs_none_found">No installed app publishes search results.</string>
+    <string name="tvs_count">%1$d apps</string>
+    <string name="tvs_open">results as cards</string>
+    <string name="tvs_locked">opens its own search (results need a system permission)</string>
+    <string name="tvs_no_provider">opens its own search</string>
+    <string name="tvs_failed">opens its own search (no answer)</string>
+    <string name="tvs_search_in">Search in %1$s</string>
+    <string name="tvs_gone">This app no longer offers search.</string>
+    <string name="tvs_open_failed">Could not open %1$s</string>
 </resources>

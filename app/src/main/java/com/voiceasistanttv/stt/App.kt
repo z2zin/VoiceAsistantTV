@@ -7,5 +7,7 @@ class App : Application() {
         super.onCreate()
         Lang.init(this)
         Config.init(this)
+        ImageLoader.resolver = contentResolver
+        TvSearch.debugLog = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }
 }

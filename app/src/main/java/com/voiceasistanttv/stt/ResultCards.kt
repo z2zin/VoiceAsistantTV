@@ -48,18 +48,28 @@ object ImageLoader {
         }
     }
 
-    private fun fetch(url: String, reqWidth: Int): Bitmap? = NetLog.timed(url) { fetchImpl(url, reqWidth) }
+    private fun fetch(url: String, reqWidth: Int): Bitmap? =
+        if (url.startsWith("http")) NetLog.timed(url) { fetchImpl(url, reqWidth) } else fetchImpl(url, reqWidth)
+
+    /** For the images of TV search providers, which are often content:// or android.resource:// URIs (set by [App]). */
+    @Volatile
+    var resolver: android.content.ContentResolver? = null
 
     private fun fetchImpl(url: String, reqWidth: Int): Bitmap? {
-        val c = URL(url).openConnection() as HttpURLConnection
         val bytes: ByteArray
-        try {
-            c.connectTimeout = 6000
-            c.readTimeout = 6000
-            if (c.responseCode !in 200..299) return null
-            bytes = c.inputStream.use { it.readBytes() }
-        } finally {
-            c.disconnect()
+        if (url.startsWith("http://") || url.startsWith("https://")) {
+            val c = URL(url).openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 6000
+                c.readTimeout = 6000
+                if (c.responseCode !in 200..299) return null
+                bytes = c.inputStream.use { it.readBytes() }
+            } finally {
+                c.disconnect()
+            }
+        } else {
+            val r = resolver ?: return null
+            bytes = r.openInputStream(android.net.Uri.parse(url))?.use { it.readBytes() } ?: return null
         }
         if (bytes.isEmpty() || bytes.size > 3_000_000) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -184,6 +194,37 @@ object ResultCards {
             col.addView(text(ctx, item.overview, 12f, Ink.DIM, 2).apply { setPadding(0, ctx.dp(4), 0, 0) })
         }
         card.addView(col, LinearLayout.LayoutParams(tw, ph))
+        return card
+    }
+
+    /** A result of a TV search provider ([TvSearch]); landscape image like Android TV's search cards. */
+    fun providerCard(ctx: Context, item: TvSearch.Item, k: Float, onPick: () -> Unit): View {
+        val w = ctx.dp((176 * k).toInt())
+        val h = w * 9 / 16
+        val card = cardShell(ctx, false, onPick)
+        val img = ImageView(ctx)
+        img.scaleType = ImageView.ScaleType.CENTER_CROP
+        rounded(ctx, img, 8)
+        card.addView(img, LinearLayout.LayoutParams(w, h))
+        ImageLoader.load(item.image, img, w)
+        val t = text(ctx, item.title, 14.5f, Ink.TEXT, 2, true)
+        t.setPadding(ctx.dp(2), ctx.dp(6), ctx.dp(2), 0)
+        card.addView(t, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
+        if (item.subtitle.isNotBlank()) {
+            val sub = text(ctx, item.subtitle, 12.5f, Ink.DIM, 1)
+            sub.setPadding(ctx.dp(2), ctx.dp(2), ctx.dp(2), 0)
+            card.addView(sub, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        return card
+    }
+
+    /** "Search in <app>": for providers whose results cannot be read, opens the app's own search with the text. */
+    fun openInAppCard(ctx: Context, label: String, k: Float, onPick: () -> Unit): View {
+        val w = ctx.dp((176 * k).toInt())
+        val card = cardShell(ctx, false, onPick)
+        val t = text(ctx, Lang.s(R.string.tvs_search_in, label), 15f, Ink.TEXT, 2, true)
+        t.setPadding(ctx.dp(8), ctx.dp(10), ctx.dp(8), ctx.dp(10))
+        card.addView(t, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
         return card
     }
 }

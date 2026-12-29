@@ -72,7 +72,7 @@ object Config {
     private val stringKeys = setOf(
         "provider", "baseUrl", "apiKey", "model", "language", "prompt", "audioSource", "kbAudioSource", "insertMode",
         "searchTarget", "tmdbKey", "youtubeKey", "weatherCity", "smartTubePkg", "nuvioPkg", "musicApp", "uiLanguage",
-        "spotifyId", "spotifySecret", "musicLinkKey", "appsOff", "refineModel", "deepgramKey", "groqKey"
+        "spotifyId", "spotifySecret", "musicLinkKey", "appsOff", "refineModel", "deepgramKey", "groqKey", "tvProviders"
     )
     private val intKeys = setOf("silenceMs", "maxSeconds", "noSpeechSeconds", "vadThreshold", "inputDeviceId")
     private val boolKeys = setOf("autoSubmit", "spotifyBackground", "bitchordBackground")
@@ -343,6 +343,11 @@ object Config {
         set(v) = prefs.edit().putString("nuvioPkg", v.trim()).apply()
 
     /** Packages switched off in "Apps opened by voice" (apps are on by default, so new ones work without a visit to the settings). */
+    /** Package names of the TV search providers whose results are shown with the search results ([TvSearch]); empty = none. */
+    var tvProviders: Set<String>
+        get() = str("tvProviders", "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        set(v) = prefs.edit().putString("tvProviders", v.sorted().joinToString(",")).apply()
+
     var appsOff: Set<String>
         get() = str("appsOff", "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         set(v) = prefs.edit().putString("appsOff", v.sorted().joinToString(",")).apply()
