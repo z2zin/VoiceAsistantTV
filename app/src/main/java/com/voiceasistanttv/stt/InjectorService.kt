@@ -112,7 +112,80 @@ class InjectorService : AccessibilityService() {
         return null
     }
 
+    // ---- Filling another app's search box ("Search in <app>" of the TV search providers) ----
+
+    private enum class Fill { DONE, WAIT, STOP }
+
+    /**
+     * After an app's search screen was opened for [text]: waits for an empty editable field in that app's window and writes
+     * the text into it (then Enter). For apps that open their search page but ignore the text they were given (Hotstar).
+     * Retries for a while, because a profile picker may come first; never overwrites a field that already has text and
+     * stops when another app comes to the front.
+     */
+    fun fillSearch(pkg: String, text: String) {
+        handler.removeCallbacksAndMessages(FILL_TOKEN)
+        fillAttempt(pkg, text, 0)
+    }
+
+    private fun fillAttempt(pkg: String, text: String, n: Int) {
+        handler.postAtTime({
+            when (tryFill(pkg, text, n)) {
+                Fill.WAIT -> if (n < FILL_TRIES) fillAttempt(pkg, text, n + 1) else android.util.Log.i(TAG, "fill: $pkg: no empty search field appeared")
+                Fill.DONE -> android.util.Log.i(TAG, "fill: $pkg: search text written")
+                Fill.STOP -> android.util.Log.i(TAG, "fill: $pkg: stopped")
+            }
+        }, FILL_TOKEN, android.os.SystemClock.uptimeMillis() + FILL_STEP_MS)
+    }
+
+    private fun tryFill(pkg: String, text: String, n: Int): Fill {
+        val active = rootInActiveWindow?.packageName?.toString()
+        // Another app took over (not the target, not our own closing screen): the user went elsewhere.
+        if (active != null && active != pkg && active != packageName && n > FILL_GRACE) return Fill.STOP
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        try {
+            for (w in windows) w.root?.takeIf { it.packageName?.toString() == pkg }?.let { roots.add(it) }
+        } catch (_: Exception) {
+        }
+        if (roots.isEmpty()) rootInActiveWindow?.takeIf { it.packageName?.toString() == pkg }?.let { roots.add(it) }
+        for (root in roots) {
+            val node = firstEditable(root) ?: continue
+            val hint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText
+            val current = if (hint) "" else node.text?.toString().orEmpty()
+            if (current.isNotBlank()) return if (current.trim().equals(text.trim(), true)) Fill.DONE else Fill.STOP
+            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            val args = Bundle()
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return Fill.WAIT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                handler.postDelayed({
+                    node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                }, 300L)
+            }
+            return Fill.DONE
+        }
+        return Fill.WAIT
+    }
+
+    /** The first editable node (bounded walk). */
+    private fun firstEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(root)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < MAX_NODES) {
+            val n = stack.removeFirst()
+            visited++
+            if (n.isEditable && n.isVisibleToUser) return n
+            for (i in 0 until n.childCount) n.getChild(i)?.let { stack.addLast(it) }
+        }
+        return null
+    }
+
     companion object {
+        private const val TAG = "VoiceTV"
+        private val FILL_TOKEN = Any()
+        private const val FILL_STEP_MS = 700L
+        private const val FILL_TRIES = 40 // ~28 s: room for a profile picker
+        private const val FILL_GRACE = 6 // ~4 s in which our own screen may still be in front
         private const val MAX_TRIES = 6
         private const val MAX_NODES = 2000
 

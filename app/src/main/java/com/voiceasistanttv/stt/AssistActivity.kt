@@ -900,6 +900,8 @@ class AssistActivity : Activity(), Transcriber.Listener {
 
     private fun openTvSearch(p: TvSearch.Provider, text: String) {
         if (TvSearch.openSearch(this, p, text)) {
+            // Many apps open their search page but drop the text: type it in if the box comes up empty (needs "Typing into the field").
+            InjectorService.instance?.fillSearch(p.pkg, text)
             handedOver = true
             finishAssist()
         } else {

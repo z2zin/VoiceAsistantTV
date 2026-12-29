@@ -45,19 +45,33 @@ system apps (it is `signature|privileged`). No ordinary app can read those resul
 For these apps, and for apps without a provider, the row has one **Search in <app>** card. It opens the app's own search
 screen with your words (`ACTION_SEARCH` + `SearchManager.QUERY`), which every app can do.
 
+Some apps open their search page but drop the words, or do not go to the search page at all. Hotstar, for example, answers
+`ACTION_SEARCH` with its home screen and ignores every search text in a link. For these apps:
+
+- a small table holds a link that opens the app's search page (Hotstar: `https://www.hotstar.com/in/explore`);
+- if *Typing into the field* (the app's accessibility service) is on, the app waits up to about 28 s for an **empty**
+  search box in that app's window, writes the words into it and presses Enter. It never overwrites a box that already has
+  text, never touches other apps, and stops when another app comes to the front. The wait leaves room for a profile picker.
+
 ## Checked on a JHSB200 (Android 11), as an ordinary app
 
 Query "interstellar", warm apps:
 
 | App | Result | Opening a card |
 |---|---|---|
-| SmartTube | results as cards (12, ~1.5 s) | normal videos play; a YouTube *Movies* entry opens SmartTube's channel page, which keeps loading (SmartTube's handling) |
+| SmartTube | results as cards (12, ~1.5 s) | videos play; opened as a YouTube watch link (see below) |
 | JioTV+ (`com.jio.media.jiotvplus`) | results as cards (5) | opens the title's detail page |
 | JioSaavn (`com.jio.media.jiobeats`) | results as cards (5) | opens the album |
 | Stremio | results as cards (5) | not tried |
 | JioNews (`com.jio.media.jionewsstb`) | results as cards (none for a film title, as expected) | — |
-| Hotstar, VLC | `GLOBAL_SEARCH`: *Search in <app>* | Hotstar opens (at its profile picker) |
+| Hotstar, VLC | `GLOBAL_SEARCH`: *Search in <app>* | Hotstar: its search page opens with the words typed in and its results shown |
 | discovery+ | no answer within 6 s: *Search in <app>* | not tried |
+
+**SmartTube:** its own handling of a result looks the id up in an in-memory list (lost if SmartTube was restarted) and
+opens the *channel* of entries without a plain video id. For YouTube *Movies* entries that is a page that never finishes
+loading. Cards that show a YouTube thumbnail (`i.ytimg.com/vi/<id>/`) are therefore opened as
+`https://www.youtube.com/watch?v=<id>` in the provider app, if it takes such links. A paid *Movies* entry then opens
+SmartTube's player, and YouTube may answer with "Sign in to confirm you're not a bot" (YouTube's check, not this app's).
 
 Apps that take `ACTION_SEARCH` without searchable metadata (test shims, intent catchers) are not listed.
 

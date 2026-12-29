@@ -62,7 +62,16 @@ object TvSearch {
         FAILED
     }
 
-    class Item(val title: String, val subtitle: String, val image: String?, val intent: Intent)
+    class Item(
+        val title: String,
+        val subtitle: String,
+        val image: String?,
+        val intent: Intent,
+        /** Package of the provider app. */
+        val pkg: String = "",
+        /** YouTube video id read from a YouTube thumbnail URL (i.ytimg.com/vi/<id>/…), or null. */
+        val youtubeId: String? = null
+    )
 
     class Outcome(val access: Access, val items: List<Item> = emptyList(), val error: String? = null)
 
@@ -227,8 +236,8 @@ object TvSearch {
         if (debugLog) Log.d(TAG, "tv-search: ${p.pkg}: columns=${c.columnNames.joinToString(",")}")
         val out = ArrayList<Item>()
         while (out.size < limit && c.moveToNext()) {
-            if (debugLog && out.isEmpty()) Log.d(
-                TAG, "tv-search: ${p.pkg}: first row " + c.columnNames.indices.joinToString(" | ") { i ->
+            if (debugLog) Log.d(
+                TAG, "tv-search: ${p.pkg}: row " + c.columnNames.indices.joinToString(" | ") { i ->
                     c.columnNames[i] + "=" + (try { c.getString(i) } catch (_: Exception) { "?" })?.take(80)
                 }
             )
@@ -248,7 +257,7 @@ object TvSearch {
             str(iExtra)?.let { intent.putExtra(SearchManager.EXTRA_DATA_KEY, it) }
             val q = str(iQuery) ?: query
             intent.putExtra(SearchManager.QUERY, q).putExtra(SearchManager.USER_QUERY, query)
-            out.add(Item(title, sub, image, intent))
+            out.add(Item(title, sub, image, intent, p.pkg, image?.let { YT_THUMB.find(it)?.groupValues?.get(1) }))
         }
         return out
     }
@@ -262,15 +271,50 @@ object TvSearch {
 
     // ------------------------------------------------------------------ opening
 
-    /** Opens a result. */
-    fun open(ctx: Context, item: Item): Boolean = start(ctx, item.intent)
+    private val YT_THUMB = Regex("""^https?://i\d?\.ytimg\.com/vi(?:_webp)?/([A-Za-z0-9_-]{11})/""")
+
+    /**
+     * Opens a result. A YouTube client (SmartTube) gets the video's watch link when the card shows a YouTube thumbnail:
+     * SmartTube resolves its own result ids from an in-memory list (gone if it was restarted) and opens the *channel* of
+     * entries without a plain video id (YouTube Movies), a page that never finishes loading.
+     */
+    fun open(ctx: Context, item: Item): Boolean {
+        val id = item.youtubeId
+        if (id != null && item.pkg.isNotEmpty()) {
+            val watch = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id"))
+                .setPackage(item.pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val canOpen = try {
+                ctx.packageManager.queryIntentActivities(watch, 0).isNotEmpty()
+            } catch (_: Exception) {
+                false
+            }
+            if (canOpen && start(ctx, watch)) {
+                Log.i(TAG, "tv-search: ${item.pkg}: opened as a YouTube watch link")
+                return true
+            }
+        }
+        return start(ctx, item.intent)
+    }
+
+    /**
+     * Apps whose search intent does not lead to their search page, with a link that does. Hotstar answers ACTION_SEARCH
+     * with its home screen and ignores every search text it is given (checked: search_query, q, query, searchQuery), but
+     * this link opens its search page, where [InjectorService.fillSearch] can type the words.
+     */
+    private val SEARCH_PAGES = mapOf("in.startv.hotstar" to "https://www.hotstar.com/in/explore")
 
     /** Opens the app's own search screen with [text] (works for every provider, also the ones that cannot be read). */
-    fun openSearch(ctx: Context, p: Provider, text: String): Boolean = start(
-        ctx,
-        Intent(Intent.ACTION_SEARCH).setComponent(p.activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(SearchManager.QUERY, text).putExtra(SearchManager.USER_QUERY, text)
-    )
+    fun openSearch(ctx: Context, p: Provider, text: String): Boolean {
+        SEARCH_PAGES[p.pkg]?.let { link ->
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(p.pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (start(ctx, i)) return true
+        }
+        return start(
+            ctx,
+            Intent(Intent.ACTION_SEARCH).setComponent(p.activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(SearchManager.QUERY, text).putExtra(SearchManager.USER_QUERY, text)
+        )
+    }
 
     private fun start(ctx: Context, i: Intent): Boolean = try {
         ctx.startActivity(i)
