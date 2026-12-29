@@ -22,7 +22,11 @@ import java.security.MessageDigest
  * which accepts it only with the same signature; settings, permissions and the assistant key stay, so no adb is needed.
  */
 object Updater {
-    private const val REPO = "deferino/VoiceAsistantTV"
+    /** Set at build time (Gradle property updateRepo): the repository whose releases this build was published in. */
+    private const val REPO = BuildConfig.UPDATE_REPO
+
+    /** A release carries both builds; each build only takes its own (they are signed with different keys). */
+    private val APK_NAME = if (BuildConfig.DEBUG) "VoiceSearch-debug.apk" else "VoiceSearch.apk"
     private const val URL_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
     private const val DOWNLOADS = "https://github.com/$REPO/releases/download/"
     private const val MAX_BYTES = 50L * 1024 * 1024
@@ -47,7 +51,7 @@ object Updater {
         val o = JSONObject(open(URL_LATEST).use { c -> c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) } })
         val assets = o.optJSONArray("assets")
         val apk = (0 until (assets?.length() ?: 0)).mapNotNull { assets?.optJSONObject(it) }.firstOrNull {
-            it.optString("name").endsWith(".apk") && it.optString("browser_download_url").startsWith(DOWNLOADS)
+            it.optString("name") == APK_NAME && it.optString("browser_download_url").startsWith(DOWNLOADS)
         }
         return Release(
             o.getString("tag_name").removePrefix("v"), o.optString("body"), apk?.optString("browser_download_url"),

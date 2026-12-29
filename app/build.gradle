@@ -3,6 +3,18 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// Version: the release workflow passes -PappVersionName=0.3.1 -PappVersionCode=3001 (from the git tags);
+// a local build keeps these defaults.
+def appVersionName = providers.gradleProperty('appVersionName').getOrElse('0.3.0')
+def appVersionCode = providers.gradleProperty('appVersionCode').getOrElse('3').toInteger()
+// Repository the in-app updater asks for new releases (owner/name); the workflow passes its own repository.
+def updateRepo = providers.gradleProperty('updateRepo').getOrElse('deferino/VoiceAsistantTV')
+if (!(updateRepo ==~ /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+/)) throw new GradleException("updateRepo must be owner/name: $updateRepo")
+if (!(appVersionName ==~ /\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?/)) throw new GradleException("appVersionName must be x.y.z: $appVersionName")
+// Release key from the environment (CI secrets); without it the release is signed with the debug key as before.
+def releaseKeystore = System.getenv('RELEASE_KEYSTORE_FILE')
+def hasReleaseKey = releaseKeystore != null && file(releaseKeystore).exists()
+
 android {
     namespace 'com.voiceasistanttv.stt'
     compileSdk 34
@@ -11,8 +23,26 @@ android {
         applicationId 'com.voiceasistanttv.stt'
         minSdk 23
         targetSdk 34
-        versionCode 3
-        versionName '0.3.0'
+        versionCode appVersionCode
+        versionName appVersionName
+        buildConfigField 'String', 'UPDATE_REPO', "\"${updateRepo}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('RELEASE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('RELEASE_KEY_ALIAS')
+                keyPassword System.getenv('RELEASE_KEY_PASSWORD')
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
     }
 
     buildTypes {
@@ -20,9 +50,9 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Signed with the debug key so that a local build can be installed directly;
-            // scripts\sign-release.ps1 signs the published package with the release key.
-            signingConfig signingConfigs.debug
+            // CI: the release key from the secrets. Locally: the debug key, so that a local build can be installed
+            // directly; scripts\sign-release.ps1 signs the published package with the release key.
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
         }
     }
 
@@ -37,6 +67,7 @@ android {
     sourceSets.main.assets.srcDir("$buildDir/generated/setupScript")
     lint {
         abortOnError false
+        sarifReport true // uploaded to GitHub code scanning by the CI workflow
     }
     packaging {
         resources {

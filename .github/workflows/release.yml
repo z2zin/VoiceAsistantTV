@@ -1,0 +1,190 @@
+# Publishes a GitHub release with the user (release) build and the debug build.
+#
+# The version is never edited by hand: it is the last vX.Y.Z tag plus one step (patch by default; minor or major when run
+# by hand), and versionCode = major*1000000 + minor*1000 + patch. The tag is created on the built commit when the release
+# is published.
+#
+#   - push to main            -> patch release (docs-only pushes are skipped)
+#   - Actions > Release > Run -> choose patch / minor / major, optionally as a pre-release (the in-app updater skips those)
+#
+# Assets: VoiceSearch.apk (release key from the RELEASE_* secrets, picked up by the in-app updater),
+# VoiceSearch-debug.apk (debuggable, signed with the runner's throw-away debug key), VoiceSearch-installer.zip, SHA256SUMS.
+# Every asset gets a signed build-provenance attestation: `gh attestation verify <file> -R <owner>/<repo>`.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**", ".github/ISSUE_TEMPLATE/**"]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version step
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      prerelease:
+        description: Pre-release (not offered by the in-app updater)
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One release at a time, never cancelled halfway (the version comes from the tags).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build debug + release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.name }}
+      tag: ${{ steps.version.outputs.tag }}
+      previous: ${{ steps.version.outputs.previous }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # all tags, for the version
+          persist-credentials: false
+
+      - name: Next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump || 'patch' }}
+        run: |
+          scripts/ci-next-version.sh "$BUMP" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # No Gradle cache in the release build: nothing restored from another run can reach the signed APK.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+
+      - name: Release key
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::RELEASE_KEYSTORE_B64 is not set. Releases must be signed with the same key every time, or updates fail."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+          REPO: ${{ github.repository }}
+        run: |
+          ./gradlew --no-daemon assembleDebug assembleRelease \
+            -PappVersionName="$VERSION_NAME" -PappVersionCode="$VERSION_CODE" -PupdateRepo="$REPO"
+
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"
+
+      - name: Check signatures and package
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)"
+          mkdir dist
+          cp app/build/outputs/apk/release/app-release.apk dist/VoiceSearch.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/VoiceSearch-debug.apk
+          for apk in dist/VoiceSearch.apk dist/VoiceSearch-debug.apk; do
+            "$BT/apksigner" verify "$apk"
+            badging="$("$BT/aapt" dump badging "$apk" | head -n1)"
+            echo "$apk: $badging"
+            grep -q "versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" <<<"$badging"
+          done
+          # The user build must not be signed with a debug key.
+          if "$BT/apksigner" verify --print-certs dist/VoiceSearch.apk | grep -q 'CN=Android Debug'; then
+            echo "::error::VoiceSearch.apk is signed with a debug key"; exit 1
+          fi
+          CERT="$("$BT/apksigner" verify --print-certs dist/VoiceSearch.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1)"
+
+          # Installer zip, as scripts/release.bat builds it.
+          cp install.bat scripts/tv-setup.sh scripts/restore-defaults.sh scripts/tv-settings.ps1 dist/
+          cp scripts/dist-readme.txt dist/README.txt
+          (cd dist && zip -q -X VoiceSearch-installer.zip VoiceSearch.apk install.bat tv-setup.sh tv-settings.ps1 restore-defaults.sh README.txt)
+          (cd dist && sha256sum VoiceSearch.apk VoiceSearch-debug.apk VoiceSearch-installer.zip > SHA256SUMS)
+
+          {
+            echo "**VoiceSearch.apk**: the app (also inside VoiceSearch-installer.zip). **VoiceSearch-debug.apk**: debuggable build for testing; it is signed with a different key, so it does not install over VoiceSearch.apk (uninstall first)."
+            echo
+            echo "Release certificate SHA-256: \`$CERT\`"
+            echo
+            echo "Checksums (SHA256SUMS):"
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+            echo "Build provenance: \`gh attestation verify VoiceSearch.apk -R $GITHUB_REPOSITORY\`"
+          } > dist/notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dist
+          path: |
+            dist/VoiceSearch.apk
+            dist/VoiceSearch-debug.apk
+            dist/VoiceSearch-installer.zip
+            dist/SHA256SUMS
+            dist/notes.md
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Publish ${{ needs.build.outputs.tag }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # tag + release
+      id-token: write # attestation signing
+      attestations: write # store the attestations
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-dist
+          path: dist
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/VoiceSearch.apk
+            dist/VoiceSearch-debug.apk
+            dist/VoiceSearch-installer.zip
+
+      # gh is on the runner: no third-party release action.
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          PREVIOUS: ${{ needs.build.outputs.previous }}
+          SHA: ${{ github.sha }}
+          PRERELEASE: ${{ inputs.prerelease == true }}
+        run: |
+          set -euo pipefail
+          args=(--target "$SHA" --title "$TAG" --notes-file dist/notes.md --generate-notes)
+          if [ -n "$PREVIOUS" ]; then args+=(--notes-start-tag "$PREVIOUS"); fi
+          if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease --latest=false); else args+=(--latest); fi
+          gh release create "$TAG" "${args[@]}" \
+            dist/VoiceSearch.apk dist/VoiceSearch-debug.apk dist/VoiceSearch-installer.zip dist/SHA256SUMS
+          gh release view "$TAG" --json url -q .url
