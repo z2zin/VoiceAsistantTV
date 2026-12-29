@@ -1,0 +1,47 @@
+name: Feature request
+description: Suggest a new voice command, setting or improvement.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search the existing issues and docs/FEATURES.md first.
+        The app stays small and has no third-party libraries; ideas that need one will be discussed before anything is built.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The situation or problem, in your own words. What would you say to the TV?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How should it work?
+      description: What the app should do, and in which language (English, Turkish or both).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+    validations:
+      required: false
+  - type: input
+    id: device
+    attributes:
+      label: TV or box model and Android version
+      description: If the request is about a specific device or app.
+      placeholder: "TCL Smart TV Pro, Android 11"
+    validations:
+      required: false
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you work on it?
+      options:
+        - "No"
+        - Yes, I can open a pull request
+        - I can test it on my device
+    validations:
+      required: false

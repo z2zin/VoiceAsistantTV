@@ -7,6 +7,8 @@ if [ ! -f "$BK" ]; then
   exit 1
 fi
 cmd role remove-role-holder android.app.role.ASSISTANT $PKG 2>&1 | head -2
+# IFS== sets IFS to "=" (KEY=VAL lines); shellcheck misreads it as a comparison.
+# shellcheck disable=SC1097
 while IFS== read -r KEY VAL; do
   [ -z "$KEY" ] && continue
   if [ "$VAL" = "null" ] || [ -z "$VAL" ]; then

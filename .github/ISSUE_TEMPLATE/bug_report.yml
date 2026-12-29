@@ -1,0 +1,93 @@
+name: Bug report
+description: Something does not work as described in the README.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please search the existing issues first, and read the Troubleshooting table in the README.
+
+        Never paste an API key (or any part of one). Replace your TV's IP address with `x.x.x.x` in logs.
+        Security problems go through private reporting, not issues: see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Shown under the title on the left of the app's Settings screen, and on Status → Check for updates.
+      placeholder: "0.3.5"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: TV or box model and Android version
+      placeholder: "TCL Smart TV Pro, Android 11"
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Speech service
+      description: Settings › Speech to text.
+      options:
+        - Groq
+        - Deepgram
+        - OpenAI
+        - Custom server (OpenAI compatible)
+        - JioVoice (Jio set-top box)
+        - Not relevant / not set up yet
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How was the app installed?
+      options:
+        - install.bat (Windows installer)
+        - Set up on this TV (without a computer)
+        - Built from source
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you pressed and what you said, in order.
+      placeholder: |
+        1. Open a search field in ...
+        2. Press the assistant key
+        3. Say "..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Screenshots help; you can drag them into this field.
+    validations:
+      required: true
+  - type: textarea
+    id: logcat
+    attributes:
+      label: Log output
+      description: |
+        If you have adb: `adb logcat -c`, reproduce the problem, then `adb logcat -d -s VoiceTV`.
+        With the source code on Windows, `scripts\logcat.bat clear` and `scripts\logcat.bat` write `logs\logcat.log`.
+        Remove IP addresses and keys before pasting.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+      description: Remote model, other assistant apps on the device, whether it worked in an earlier version, ...
+    validations:
+      required: false

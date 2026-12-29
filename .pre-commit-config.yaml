@@ -1,0 +1,58 @@
+# Pre-commit hooks. Install once with `pre-commit install`; run everything with `pre-commit run --all-files`.
+# Every `rev` is a full commit SHA (`pre-commit autoupdate --freeze`), so a moved tag cannot change what runs.
+# CI runs the same hooks in the `pre-commit` job of .github/workflows/ci.yml (gitleaks and zizmor have their own jobs).
+minimum_pre_commit_version: "3.2.0"
+
+default_language_version:
+  # gitleaks and actionlint are built from source and need Go >= 1.25. A pinned version is downloaded into the hook
+  # environment, so an older system Go (e.g. Ubuntu 22.04's 1.18) is not used. Bump with new Go releases.
+  golang: 1.27.5
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-json
+      - id: check-xml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: end-of-file-fixer
+        exclude: ^LICENSE\.txt$ # upstream license text, kept byte-for-byte
+      - id: trailing-whitespace
+      # Check only: .gitattributes decides the line endings (*.bat CRLF, *.sh and gradlew LF), so the hook must not
+      # rewrite them. It only fails on files that mix both.
+      - id: mixed-line-ending
+        args: [--fix=no]
+      - id: detect-private-key
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+        # Pushed to the TV with adb and run there as `sh <file>`; they are not executed from the checkout.
+        exclude: ^scripts/(tv-setup|restore-defaults)\.sh$
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # frozen: v1.7.12
+    hooks:
+      # Also checks the `run:` scripts when shellcheck is on PATH (it is on GitHub runners).
+      - id: actionlint
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
+    hooks:
+      - id: zizmor
+        # --offline: no GitHub API calls, so the hook works without a token or network.
+        args: [--offline, --no-progress]
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: 8dc88d495a00d8777322d609d3bbeb32fe16bfda # frozen: v0.12.0.1
+    hooks:
+      # Only our own scripts; gradlew is the generated Gradle wrapper. tv-setup.sh and restore-defaults.sh run under
+      # Android's /system/bin/sh, which shellcheck checks as POSIX sh from the shebang.
+      - id: shellcheck
+        files: ^scripts/.*\.sh$

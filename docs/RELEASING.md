@@ -57,3 +57,28 @@ Gradle plugins weekly, after a 7-day cooldown.
 Hardening of the workflows: every action is pinned to a full commit SHA, the default token has no permissions and each
 job asks only for what it needs, checkouts do not keep the token, the release build uses no Gradle cache, and the
 keystore exists on the runner only during the build.
+
+## Pre-commit hooks
+
+`.pre-commit-config.yaml` runs quick checks before each commit. Install [pre-commit](https://pre-commit.com) once
+(`pipx install pre-commit`, or `pip install pre-commit` in a virtual environment; it needs Python 3.11 or newer), then
+run `pre-commit install` in the repository. To check all files: `pre-commit run --all-files`.
+
+| Hook | Checks |
+| --- | --- |
+| pre-commit-hooks | YAML, JSON and XML syntax, merge conflict markers, files over 1 MB, final newline, trailing whitespace, mixed line endings, private keys, shebangs and executable bits |
+| gitleaks | secrets in the staged changes |
+| actionlint | workflow syntax and expressions; also the `run:` scripts if `shellcheck` is installed |
+| zizmor | workflow security, offline (no GitHub token needed) |
+| shellcheck | `scripts/*.sh` |
+
+The line-ending hook only reports files that mix CRLF and LF; `.gitattributes` decides the endings (`*.bat` CRLF,
+`*.sh` LF). `.editorconfig` sets the same rules for editors. There is no Kotlin formatter: ktlint would flag almost every
+existing file.
+
+The `pre-commit` job in `ci.yml` runs all hooks on every push and pull request and shows the diff if a fixer changed a
+file. It skips gitleaks and zizmor, which have their own jobs. The first run builds gitleaks and actionlint with Go,
+which pre-commit downloads; later runs reuse the environments.
+
+Every `rev` is a full commit SHA. To update the hooks, run `pre-commit autoupdate --freeze`, then
+`pre-commit run --all-files`, and commit the result. Dependabot does not update this file.
