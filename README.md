@@ -97,8 +97,11 @@ tries the keys and sends them to the TV → opens the Settings screen. Log: `ins
   and no other app on the TV can change settings. The key is never written to logs.
 - **Updating from 0.1.x:** those versions were signed with a debug key, later ones with a release key, and Android does not install one over the other. Run `install.bat uninstall` once, then `install.bat`
   (the app's settings are lost, so have your API keys at hand). Later updates install over each other.
-- **Checking the download:** from 0.2.0 on, the APK in the release is signed with the certificate whose SHA-256 is
-  `daca6da8e579b715eb77334c4d76154ac95acd4293f7368df66e6bfada03929a`. `apksigner verify --print-certs VoiceSearch.apk` (Android SDK build-tools) shows it.
+- **Checking the download:** releases of this fork (z2zin, from 0.3.1 on) are signed with the certificate whose SHA-256 is
+  `f1713871757ec38bdd51e8fc096316f1ff221ec492a21da1b6242f09d3143627` (also in each release's notes).
+  `apksigner verify --print-certs VoiceSearch.apk` (Android SDK build-tools) shows it; `gh attestation verify VoiceSearch.apk -R z2zin/VoiceAsistantTV`
+  proves the file was built by this repository's release workflow. Upstream (deferino) releases from 0.2.0 on use
+  `daca6da8e579b715eb77334c4d76154ac95acd4293f7368df66e6bfada03929a`; the two do not install over each other.
 - If you don't want to trust a prebuilt APK, build it yourself (`scripts\release.bat` → `dist\`, signed with your computer's debug key; `scripts\sign-release.ps1` signs with your own release key).
 
 ## Install without a computer
@@ -205,6 +208,12 @@ It uses `POST {address}/audio/transcriptions` (OpenAI compatible) or Deepgram's 
 - Video search comes from YouTube; results open in SmartTube. SmartTube and Nuvio are separate apps; this project is not affiliated with them and does not include them — you install them yourself.
 - Architecture idea: [Sayboard](https://github.com/ElishaAz/Sayboard) (GPL-3.0), see `NOTICE.md`.
 - JioVoice backend (`JioTranscriber.kt`, `SpeechInput.kt`, [docs/JIO.md](docs/JIO.md)): written with **Claude** (Anthropic's AI assistant) as co-author.
+
+## Contributing
+
+Bug reports, fixes and tested improvements are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first (build, testing on a device, pull requests).
+Report security problems privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Performance
 
