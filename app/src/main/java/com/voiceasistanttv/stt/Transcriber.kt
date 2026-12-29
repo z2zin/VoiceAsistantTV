@@ -48,7 +48,7 @@ class Transcriber(
     private val promptOverride: String? = null,
     /** Correct misheard names in the answer (see [QueryRefiner]); only where the text is searched or routed, not for dictation. */
     private val refine: Boolean = false
-) {
+) : SpeechInput {
     enum class Code { NO_PERMISSION, MIC_UNAVAILABLE, NO_SPEECH, EMPTY, NETWORK, API, CONFIG }
 
     interface Listener {
@@ -136,19 +136,19 @@ class Transcriber(
     private var started = false
 
     /** Starts recording (on a background thread). */
-    fun start(l: Listener) {
+    override fun start(l: Listener) {
         if (started) return
         started = true
         Thread({ runCapture(l) }, "VoiceTV-capture").start()
     }
 
     /** The user is done: close the recording and transcribe. */
-    fun stopNow() {
+    override fun stopNow() {
         stopRequested = true
     }
 
     /** Cancels everything; no callback is made. */
-    fun cancel() {
+    override fun cancel() {
         cancelled = true
         stopRequested = true
         call.cancel()

@@ -49,7 +49,7 @@ It also:
 
 - types what you say into the focused text field
 - corrects mis-heard song, artist and film names with a language model (optional, not always right)
-- lets you choose the speech service: Groq, Deepgram, OpenAI or your own server
+- lets you choose the speech service: Groq, Deepgram, OpenAI, your own server, or — on Jio set-top boxes — the box's own **JioVoice** (no key needed, uses the Jio remote's microphone; see [docs/JIO.md](docs/JIO.md))
 - stays small: about 290 KB, no third-party libraries, no ads, no tracking, and the microphone is only open while you speak
 
 **All commands and details: [docs/FEATURES.md](docs/FEATURES.md)**
@@ -181,6 +181,7 @@ It uses `POST {address}/audio/transcriptions` (OpenAI compatible) or Deepgram's 
     (the script is not in the installer package; it reads the TV's address from `scripts\tv.txt`)
   - Over adb or in `config.json`: `provider` = `deepgram`, `deepgramKey`, `groqKey` (address, model and language follow the provider if they are not given).
 - **OpenAI**: `https://api.openai.com/v1`, model `gpt-4o-mini-transcribe` / `whisper-1`
+- **JioVoice** (Jio set-top boxes only, no key): the box's built-in recognizer hears the Jio remote's microphone, which ordinary apps cannot record. Needs JioVoice 2.4.x and a signed-in Jio account. Details: [docs/JIO.md](docs/JIO.md)
 - **Your own server** (e.g. faster-whisper-server on your LAN): `http://192.168.1.10:8000/v1`, the key may be empty
 
 ## Privacy
@@ -202,6 +203,7 @@ It uses `POST {address}/audio/transcriptions` (OpenAI compatible) or Deepgram's 
 - Movie/series data: Cinemeta (Stremio) and optionally TMDB. *This product uses the TMDB API but is not endorsed or certified by TMDB.*
 - Video search comes from YouTube; results open in SmartTube. SmartTube and Nuvio are separate apps; this project is not affiliated with them and does not include them — you install them yourself.
 - Architecture idea: [Sayboard](https://github.com/ElishaAz/Sayboard) (GPL-3.0), see `NOTICE.md`.
+- JioVoice backend (`JioTranscriber.kt`, `SpeechInput.kt`, [docs/JIO.md](docs/JIO.md)): written with **Claude** (Anthropic's AI assistant) as co-author.
 
 ## Performance
 
@@ -216,6 +218,8 @@ It uses `POST {address}/audio/transcriptions` (OpenAI compatible) or Deepgram's 
 ```
 app/src/main/java/com/voiceasistanttv/stt/
   Transcriber.kt          microphone + silence detection + upload
+  SpeechInput.kt          speech backend interface; picks Transcriber or JioTranscriber
+  JioTranscriber.kt       JioVoice backend: Jio set-top box recognizer (remote microphone over BLE), no key
   SttClient.kt            speech clients: OpenAI-compatible (multipart) and Deepgram (raw WAV)
   AssistService.kt        assistant key (VoiceInteractionService)
   AppLauncher.kt          find and open SmartTube / Nuvio
@@ -281,6 +285,7 @@ Copyright (C) 2026 the VoiceAsistantTV contributors.
 | Weather data — [Open-Meteo.com](https://open-meteo.com/) | CC BY 4.0 (credited in the weather panel). Its free API is meant for non-commercial use |
 | Movie/series data — Cinemeta (Stremio), TMDB | their own terms; *This product uses the TMDB API but is not endorsed or certified by TMDB.* |
 | Speech recognition — Groq / Deepgram / OpenAI / your own server | **your** API key and **that provider's** terms of service apply |
+| Speech recognition — JioVoice (Jio set-top boxes) | the box's own app and Jio's terms; not affiliated with Jio / Reliance |
 | Screenshots in `docs/img/` | UI of this app; the thumbnails and posters in them belong to their owners and are shown only to illustrate the interface |
 
 SmartTube, Nuvio, BitChord, Spotify, Apple, MusicLink, YouTube, Deepgram, Groq, OpenAI, TMDB and Open-Meteo are trademarks/products of their respective owners; this project is not affiliated with

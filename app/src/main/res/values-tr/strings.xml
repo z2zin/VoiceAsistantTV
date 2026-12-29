@@ -405,4 +405,10 @@
     <string name="wx_sun">"Gün doğumu %1$s  ·  Gün batımı %2$s"</string>
     <string name="wx_today">Bugün</string>
     <string name="wx_tomorrow">Yarın</string>
+    <string name="preset_jio">JioVoice (Jio set üstü kutu, kumanda mikrofonu)</string>
+    <string name="jio_found">JioVoice %1$s yüklü. Denemek için kumandanın mikrofon tuşuna basıp konuşun.</string>
+    <string name="err_jio_missing">JioVoice (com.android.app.jio.voiceassist) bu cihazda yüklü değil veya kapalı</string>
+    <string name="err_jio_refused">JioVoice isteği reddetti (kod %1$d). Sürümü 2.4.x mi, Jio hesabı açık mı?</string>
+    <string name="err_jio_error">JioVoice yazıya dökemedi (kod %1$d)</string>
+    <string name="err_jio_timeout">JioVoice zamanında yanıt vermedi</string>
 </resources>

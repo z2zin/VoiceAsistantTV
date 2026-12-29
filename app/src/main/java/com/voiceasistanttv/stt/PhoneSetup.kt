@@ -130,8 +130,9 @@ class PhoneSetup(private val onEnd: (End) -> Unit) : Closeable {
         if (own && model.isEmpty()) return Lang.s(R.string.phone_no_model)
 
         val key = field("key")
-        if (key.isEmpty() && !own && !hasKey(provider)) return Lang.s(R.string.phone_no_key, name(preset))
-        if (key.isNotEmpty() && !own && refused(provider, key)) return Lang.s(R.string.phone_key_refused, name(preset))
+        val jio = provider == Config.JIO
+        if (key.isEmpty() && !own && !jio && !hasKey(provider)) return Lang.s(R.string.phone_no_key, name(preset))
+        if (key.isNotEmpty() && !own && !jio && refused(provider, key)) return Lang.s(R.string.phone_key_refused, name(preset))
         val groq = if (provider == "groq") "" else field("groqKey")
         if (groq.isNotEmpty() && refused("groq", groq)) return Lang.s(R.string.phone_key_refused, "Groq")
 
@@ -139,7 +140,7 @@ class PhoneSetup(private val onEnd: (End) -> Unit) : Closeable {
         b.putString("provider", provider)
         b.putString("baseUrl", url)
         b.putString("model", model)
-        if (key.isNotEmpty()) b.putString(if (provider == Config.DEEPGRAM) "deepgramKey" else "apiKey", key)
+        if (key.isNotEmpty() && !jio) b.putString(if (provider == Config.DEEPGRAM) "deepgramKey" else "apiKey", key)
         // Without this, the key of the service used so far would be sent to the own server.
         else if (own && !hasKey(provider)) b.putString("apiKey", "none")
         if (groq.isNotEmpty()) b.putString("groqKey", groq)

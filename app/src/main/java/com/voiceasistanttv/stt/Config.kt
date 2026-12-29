@@ -34,6 +34,12 @@ object Config {
     const val REFINE_OFF = "off"
 
     const val DEEPGRAM = "deepgram"
+
+    /** JioVoice, the recognizer built into Jio set-top boxes (see [JioTranscriber]): no address, no key, no model. */
+    const val JIO = "jio"
+
+    /** Languages JioVoice 2.4.9.2 knows (its own language list); all are sent as "<code>-IN". */
+    val JIO_LANGUAGES = listOf("en", "hi", "bn", "gu", "kn", "ml", "mr", "or", "pa", "ta", "te", "as")
     private const val DEEPGRAM_HOST = "api.deepgram.com"
 
     /** Speech language: Turkish and English, also mixed in one sentence (Deepgram's name for it). */
@@ -57,7 +63,8 @@ object Config {
         Preset(
             "custom", { Lang.s(R.string.preset_custom) }, "http://192.168.1.10:8000/v1",
             listOf("whisper-1")
-        )
+        ),
+        Preset(JIO, { Lang.s(R.string.preset_jio) }, "", listOf("jiovoice"))
     )
 
     fun preset(id: String): Preset = presets.firstOrNull { it.id == id } ?: presets[0]
@@ -113,6 +120,15 @@ object Config {
 
     /** The speech goes to Deepgram, which has its own protocol (see [SttClient]). */
     val isDeepgram: Boolean get() = provider == DEEPGRAM || NetLog.host(baseUrl) == DEEPGRAM_HOST
+
+    /** The speech goes to JioVoice on this box, not to a server of ours (see [JioTranscriber]). */
+    val isJio: Boolean get() = provider == JIO
+
+    /** Speech language for JioVoice: a chosen language it knows, otherwise Indian English. */
+    fun jioLanguage(): String {
+        val code = if (languageChosen) language.substringBefore(',').substringBefore('-').lowercase() else ""
+        return (if (code in JIO_LANGUAGES) code else "en") + "-IN"
+    }
 
     /** Key for the transcription. A key is only ever sent to the service it belongs to. */
     val sttKey: String

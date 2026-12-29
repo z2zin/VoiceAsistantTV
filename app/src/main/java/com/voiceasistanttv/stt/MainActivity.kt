@@ -309,19 +309,21 @@ class MainActivity : Activity() {
 
     private fun speechRows() = listOfNotNull(
         Row(Lang.s(R.string.row_provider), Config.preset(Config.provider).label, Lang.s(R.string.help_provider)) { pickProvider() },
-        Row(Lang.s(R.string.row_api_url), Config.baseUrl, Lang.s(R.string.help_api_url)) {
+        // JioVoice has no address, key or model of its own: it is an app on this box.
+        if (Config.isJio) null else Row(Lang.s(R.string.row_api_url), Config.baseUrl, Lang.s(R.string.help_api_url)) {
             askText(Lang.s(R.string.dlg_api_url), Config.baseUrl, false) { Config.baseUrl = it }
         },
-        if (Config.isDeepgram) neededKeyRow(R.string.row_deepgram_key, R.string.help_deepgram_key, Config.deepgramKey) { Config.deepgramKey = it }
+        if (Config.isJio) null
+        else if (Config.isDeepgram) neededKeyRow(R.string.row_deepgram_key, R.string.help_deepgram_key, Config.deepgramKey) { Config.deepgramKey = it }
         else neededKeyRow(R.string.row_api_key, R.string.help_api_key, Config.sttKey) { Config.apiKey = it },
-        Row("Model", Config.model, Lang.s(R.string.help_model)) { pickModel() },
+        if (Config.isJio) null else Row("Model", Config.model, Lang.s(R.string.help_model)) { pickModel() },
         Row(Lang.s(R.string.row_refine), refineLabel(Config.refineModel), Lang.s(R.string.help_refine)) { pickRefine() },
         // With Groq as the provider this is the key above.
         if (Config.refineModel == Config.REFINE_OFF || (Config.provider == "groq" && Config.refineKey == Config.sttKey)) null
         else neededKeyRow(R.string.row_groq_key, R.string.help_groq_key, Config.refineKey) { Config.groqKey = it },
         Row(Lang.s(R.string.row_stt_language), languageLabel(), Lang.s(R.string.help_stt_language)) { pickLanguage() },
         // Only Whisper takes a hint text.
-        if (Config.isDeepgram) null else Row(Lang.s(R.string.row_prompt), Config.prompt.ifBlank { Lang.s(R.string.optional) }, Lang.s(R.string.dlg_prompt)) {
+        if (Config.isDeepgram || Config.isJio) null else Row(Lang.s(R.string.row_prompt), Config.prompt.ifBlank { Lang.s(R.string.optional) }, Lang.s(R.string.dlg_prompt)) {
             askText(Lang.s(R.string.dlg_prompt), Config.prompt, false) { Config.prompt = it }
         },
         Row(Lang.s(R.string.row_test_conn), Lang.s(R.string.act_try), Lang.s(R.string.row_test_conn_sub)) { testConnection() }
@@ -968,7 +970,8 @@ class MainActivity : Activity() {
     )
 
     private fun languageLabel(): String =
-        if (Config.isDeepgram && Config.language.isEmpty()) Lang.s(R.string.lang_multi)
+        if (Config.isJio) Config.jioLanguage()
+        else if (Config.isDeepgram && Config.language.isEmpty()) Lang.s(R.string.lang_multi)
         else if (Config.isDeepgram) deepgramLanguages.firstOrNull { it.second == Config.language }?.first ?: Config.language
         else if (!Config.languageChosen || Config.language == Config.LANG_MULTI) Lang.s(R.string.lang_tr_en)
         else languages.firstOrNull { it.second == Config.language }?.first ?: Config.language
@@ -978,6 +981,12 @@ class MainActivity : Activity() {
         listOf(Lang.s(R.string.lang_multi) to Config.LANG_MULTI) + languages.filter { it.second.isNotEmpty() }
 
     private fun pickLanguage() {
+        if (Config.isJio) {
+            val codes = Config.JIO_LANGUAGES
+            val cur = codes.indexOf(Config.jioLanguage().substringBefore('-')).coerceAtLeast(0)
+            choose(Lang.s(R.string.row_stt_language), codes.map { "$it-IN" }, cur) { Config.language = codes[it] }
+            return
+        }
         if (Config.isDeepgram) {
             val items = deepgramLanguages
             val cur = items.indexOfFirst { it.second == Config.language }.coerceAtLeast(0)
@@ -1004,6 +1013,12 @@ class MainActivity : Activity() {
     }
 
     private fun testConnection() {
+        if (Config.isJio) {
+            val v = JioTranscriber.version(this)
+            if (JioTranscriber.available(this)) message(Lang.s(R.string.dlg_conn_ok), Lang.s(R.string.jio_found, v ?: "?"))
+            else message(Lang.s(R.string.dlg_conn_fail), Lang.s(R.string.err_jio_missing))
+            return
+        }
         val wait = Panels.busy(this, Lang.s(R.string.dlg_testing), Lang.s(R.string.dlg_testing_msg))
         Thread {
             val r = SttClient.ping(Config.baseUrl, Config.sttKey, Config.model, Config.language)

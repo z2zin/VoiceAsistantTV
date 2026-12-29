@@ -39,7 +39,7 @@ class AssistActivity : Activity(), Transcriber.Listener {
     private lateinit var cardLp: FrameLayout.LayoutParams
     private var autoFocused = false
     private var choosing = false
-    private var transcriber: Transcriber? = null
+    private var transcriber: SpeechInput? = null
     private var musicLink: MusicPlayer.Link? = null
     /** Another app is being opened / is taking over the sound: the audio focus is released later (see ListenFocus). */
     private var handedOver = false
@@ -218,6 +218,7 @@ class AssistActivity : Activity(), Transcriber.Listener {
     }
 
     private fun beginWhenAllowed() {
+        // Needed for the JioVoice backend too: Android's RecognitionService refuses callers without RECORD_AUDIO (error 9).
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             begin()
         } else {
@@ -256,7 +257,7 @@ class AssistActivity : Activity(), Transcriber.Listener {
         // Debug builds only: debug_wav = saved clips to play instead of the microphone, debug_nospec = no early request.
         val dbg = isDebuggable()
         val routed = !returnMode && Config.searchTarget != Config.TARGET_WRITE
-        val t = Transcriber(
+        val t = SpeechInput.create(
             this,
             speculative = !(dbg && intent?.getBooleanExtra("debug_nospec", false) == true),
             debugFeed = if (dbg) intent?.getStringExtra("debug_wav") else null,

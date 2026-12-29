@@ -18,7 +18,7 @@ import java.util.Locale
  * It is Sayboard's SayboardRecognitionService adapted to cloud STT.
  */
 class CloudRecognitionService : RecognitionService() {
-    private var transcriber: Transcriber? = null
+    private var transcriber: SpeechInput? = null
     private var callback: Callback? = null
 
     override fun onStartListening(recognizerIntent: Intent?, listener: Callback?) {
@@ -37,7 +37,7 @@ class CloudRecognitionService : RecognitionService() {
             ?.let { Locale.forLanguageTag(it).language }
             ?.takeIf { it.isNotBlank() }
 
-        val t = Transcriber(this, attribution, requested)
+        val t = SpeechInput.create(this, attribution, requested)
         transcriber = t
         t.start(object : Transcriber.Listener {
             override fun onReady() = safe { listener.readyForSpeech(Bundle()) }
